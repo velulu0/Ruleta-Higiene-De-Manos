@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Ruleta – Higiene de Manos</title>
+
+<style>
+:root{
+  --azul:#1e90ff;
+  --rojo:#d12b2b;
+  --verde:#2fbf71;
+  --bg:#ffffff;
+  --card:#f3f6fb;
+  --text:#111;
+}
+html,body{margin:0;font-family:system-ui;background:var(--bg);color:var(--text)}
+
+.wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:20px}
+h1{margin:10px 0}
+p{margin:0;color:#555}
+
+.board{display:flex;flex-wrap:wrap;gap:25px;justify-content:center;margin-top:20px}
+
+.wheel-wrap{position:relative;width:320px;height:320px}
+canvas{width:100%;height:100%;border-radius:50%;box-shadow:0 8px 20px rgba(0,0,0,.15)}
+
+.pointer{
+position:absolute;
+left:50%;top:-5px;
+transform:translateX(-50%);
+width:0;height:0;
+border-left:15px solid transparent;
+border-right:15px solid transparent;
+border-bottom:25px solid var(--azul);
+}
+
+.controls{display:flex;flex-direction:column;gap:12px;align-items:center}
+
+#spin{
+background:var(--azul);
+color:white;
+border:none;
+padding:12px 25px;
+border-radius:10px;
+font-weight:700;
+cursor:pointer;
+}
+
+.result-card{
+width:360px;max-width:95%;
+background:var(--card);
+padding:15px;
+border-radius:14px;
+}
+
+.number-display{font-size:40px;font-weight:800;text-align:center}
+
+.opts{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.opt{
+border:1px solid #ccc;
+padding:10px;
+border-radius:10px;
+cursor:pointer;
+background:white;
+}
+.opt:hover{background:#eee}
+.opt.disabled{pointer-events:none;opacity:.6}
+
+.feedback{margin-top:10px;padding:10px;text-align:center;font-weight:700;border-radius:10px}
+.correct{background:#e7fff4;border:2px solid var(--verde);color:#006a2e}
+.wrong{background:#ffecec;border:2px solid var(--rojo);color:#8b0000}
+
+.confetti{position:fixed;left:0;top:0;pointer-events:none;z-index:999}
+
+@media(max-width:700px){
+  .wheel-wrap{width:260px;height:260px}
+}
+</style>
+</head>
+
+<body>
+<div class="wrap">
+
+<h1>🎡 Ruleta – Higiene de Manos (OMS)</h1>
+<p>Girás, respondés… y el color decide tu destino.</p>
+
+<div class="board">
+
+<div class="wheel-wrap">
+<div class="pointer"></div>
+<canvas id="wheel" width="500" height="500"></canvas>
+</div>
+
+<div class="controls">
+<button id="spin">GIRAR</button>
+
+<div class="result-card">
+<div class="number-display" id="numberDisplay">—</div>
+
+<div id="questionArea" style="display:none">
+<div id="qText" style="font-weight:700;margin-top:5px"></div>
+<div id="opts" class="opts"></div>
+<div id="feedback" class="feedback" style="display:none"></div>
+</div>
+
+</div>
+</div>
+</div>
+
+<div id="confettiRoot" class="confetti"></div>
+
+</div>
+
+<script>
+// ====== PREGUNTAS ======
+const questions = [
+{q:'¿Cuál es la principal razón para practicar la higiene de manos en el entorno sanitario?',opts:['Ahorrar tiempo','Prevención de infecciones','Cumplimiento normativo'],correct:1},
+{q:'¿Qué tipo de jabón se recomienda para la higiene de manos?',opts:['Solo jabón antiséptico','Ambos son efectivos','Solo jabón líquido'],correct:1},
+{q:'¿Cuánto tiempo debe durar el lavado de manos con agua y jabón?',opts:['5-10 segundos','20-30 segundos','60 segundos'],correct:1},
+{q:'¿Cuándo es necesario usar desinfectante a base de alcohol?',opts:['Siempre que haya agua','Cuando están visiblemente sucias','Cuando no hay agua ni jabón'],correct:2},
+{q:'¿Cuál es la técnica correcta con desinfectante?',opts:['Solo las palmas','Todas las superficies hasta que sequen','Usar toalla'],correct:1},
+{q:'Primer momento de la OMS:',opts:['Después de guantes','Antes de tocar paciente','Después del entorno'],correct:1},
+{q:'Importancia antes de procedimiento:',opts:['Estética','Prevenir infecciones','No manchar ropa'],correct:1},
+{q:'Después de exposición a fluidos:',opts:['Higienizar','Guantes','Agua fría'],correct:0},
+{q:'Cuarto momento OMS:',opts:['Antes de comer','Después del paciente','Antes de guantes'],correct:1},
+{q:'Después del entorno del paciente:',opts:['Agua y jabón','Higienizar','Esperar'],correct:1},
+{q:'Efecto en la propagación:',opts:['Aumenta','Reduce riesgo','No afecta'],correct:1},
+{q:'Método más efectivo:',opts:['Alcohol','Agua y jabón','Toallitas'],correct:1},
+{q:'Zona más olvidada:',opts:['Palmas','Dorsos y dedos','Ambas'],correct:2},
+{q:'Si están visiblemente sucias:',opts:['Gel','Agua y jabón','Alcohol'],correct:1},
+{q:'Curación de heridas:',opts:['Solo al inicio','Antes y después','No hace falta'],correct:1},
+{q:'Impacto en paciente:',opts:['Mejora','Sin impacto','Reseca'],correct:0},
+{q:'Desinfectante más efectivo:',opts:['Alcohol','Cloro','Jabón'],correct:0},
+{q:'Contacto con agente infeccioso:',opts:['Mascarilla','Higiene inmediata','Limitar visitas'],correct:1},
+{q:'Objetivo de campaña OMS:',opts:['Reducir costos','Reducir infecciones','Más alcohol'],correct:1},
+{q:'Después de tocar objetos:',opts:['Higienizar','Esperar','Limpiar objetos'],correct:0}
+];
+
+// ====== RULETA ======
+const canvas = document.getElementById('wheel');
+const ctx = canvas.getContext('2d');
+const segments = 20;
+let angle = 0;
+
+function drawWheel(){
+  const center=250;
+  const radius=250;
+  for(let i=0;i<segments;i++){
+    const start= (2*Math.PI/segments)*i;
+    const end= start+(2*Math.PI/segments);
+
+    ctx.beginPath();
+    ctx.moveTo(center,center);
+    ctx.arc(center,center,radius,start,end);
+    ctx.fillStyle = i%3===0?'#1e90ff':i%3===1?'#d12b2b':'#2fbf71';
+    ctx.fill();
+    ctx.stroke();
+
+    // texto
+    ctx.save();
+    ctx.translate(center,center);
+    ctx.rotate(start + Math.PI/segments);
+    ctx.fillStyle = "white";
+    ctx.font = "bold 18px Arial";
+    ctx.fillText(i+1, radius-40, 5);
+    ctx.restore();
+  }
+}
+drawWheel();
+
+// ====== GIRAR ======
+document.getElementById('spin').onclick = ()=>{
+  const spins = Math.random()*2000 + 2000;
+  let start=null;
+  function animate(ts){
+    if(!start)start=ts;
+    const progress=ts-start;
+    angle = spins * easeOut(progress/2000);
+    canvas.style.transform = `rotate(${angle}deg)`;
+    if(progress<2000) requestAnimationFrame(animate);
+    else showQuestion();
+  }
+  requestAnimationFrame(animate);
+}
+
+function easeOut(t){return 1-Math.pow(1-t,3);}
+
+// ====== MOSTRAR PREGUNTA ======
+function showQuestion(){
+  const num = Math.floor(Math.random()*20);
+  const data = questions[num];
+
+  numberDisplay.textContent = num+1;
+  questionArea.style.display='block';
+  qText.textContent = data.q;
+  opts.innerHTML='';
+  feedback.style.display='none';
+
+  data.opts.forEach((opt,i)=>{
+    const div=document.createElement('div');
+    div.className='opt';
+    div.textContent=opt;
+    div.onclick=()=>checkAnswer(i, data.correct);
+    opts.appendChild(div);
+  })
+}
+
+// ====== RESPUESTA ======
+function checkAnswer(sel,correct){
+  document.querySelectorAll('.opt').forEach(o=>o.classList.add('disabled'));
+  feedback.style.display='block';
+
+  if(sel===correct){
+    feedback.textContent="✅ Correcto!";
+    feedback.className="feedback correct";
+    confetti("green");
+  } else {
+    feedback.textContent="❌ Incorrecto";
+    feedback.className="feedback wrong";
+    confetti("red");
+  }
+}
+
+// ====== CONFETI / PARTÍCULAS ======
+function confetti(color){
+const root=document.getElementById('confettiRoot');
+for(let i=0;i<60;i++){
+  const d=document.createElement('div');
+  d.style.position="absolute";
+  d.style.width="8px";
+  d.style.height="8px";
+  d.style.background = color==="green"?"#2fbf71":"#d12b2b";
+  d.style.left=Math.random()*window.innerWidth+"px";
+  d.style.top="-10px";
+  d.style.opacity=Math.random();
+  root.appendChild(d);
+
+  const fall = d.animate([
+    {transform:`translateY(0)`},
+    {transform:`translateY(${window.innerHeight+100}px)`}
+  ],{duration:1500+Math.random()*1000});
+
+  fall.onfinish=()=>d.remove();
+}
+}
+</script>
+</body>
+</html>
